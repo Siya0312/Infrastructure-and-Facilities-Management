@@ -1,0 +1,118 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IFM | Campus operations</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#172f35;font:15px/1.45 Arial}
+header{background:#123438;color:white;padding:17px 6%;display:flex;align-items:center;gap:16px}
+b{letter-spacing:1px}header b{font-size:21px}main{width:88%;max-width:1240px;margin:38px auto}
+.row,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.push{margin-left:auto}
+h1,h2,p{margin:0 0 12px}h1{font-size:33px;letter-spacing:-1px}small,label{font-weight:bold;color:#476367}
+small{letter-spacing:1.3px;text-transform:uppercase}button,input,select{font:inherit;border:1px solid #cbdad7;background:white;border-radius:7px;padding:10px 14px;color:inherit}
+button{cursor:pointer;color:#174441;font-weight:bold}button:hover,.on{background:#08695d;color:white;border-color:#08695d}
+section,article,dialog{background:white;border:1px solid #dae4df;border-radius:13px;padding:23px;margin:20px 0;overflow:auto;color:inherit}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}article strong{display:block;font-size:32px}article:last-child{border-left:5px solid #de9859}
+nav{margin:8px 0 24px}table{width:100%;border-collapse:collapse;margin-top:15px;text-align:left}td,th{padding:13px 9px;border-bottom:1px solid #e3ece8;max-width:340px;overflow-wrap:anywhere}
+th{font-size:13px;background:#f4f8f6;color:#48625d}span{display:inline-block;background:#e4f4eb;color:#12604a;padding:5px 10px;border-radius:6px}
+label{display:block;margin:12px 0}label input,label select{display:block;width:100%;margin-top:5px;font-weight:normal}
+dialog,.signin{width:min(440px,95%);margin:auto}dialog::backdrop{background:#102b3288}.signin{margin:10vh auto;padding:35px}
+output{display:block;color:#9c391d}#notice{color:#096150}
+@media(max-width:700px){.grid{grid-template-columns:1fr 1fr}article{margin:4px 0;padding:12px}header{flex-wrap:wrap}section{padding:14px}main{width:94%}}
+</style>
+<header><b>IFM / 22</b> Campus facilities <div class="push" id="who"></div></header>
+<main></main><dialog></dialog>
+<script>
+const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let state,building='',tab='Requests'
+async function api(path,data){
+ const r=await fetch('/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ const body=await r.json()
+ if(!r.ok){
+  if(r.status===401 && path!=='login')login()
+  throw Error(Array.isArray(body.detail)?body.detail.map(e=>e.loc.at(-1)+' • '+e.msg).join(', '):body.detail)
+ }
+ return body
+}
+function login(){
+ modal.close(); $('#who').innerHTML='';tab='Requests';building=''
+ main.innerHTML='<section class="signin"><small>VJTI / Campus operations</small><h1>Sign in</h1><p>Infrastructure and Facilities Management</p><form><label>Account<input name="name" required></label><label>Password<input type="password" name="password" required></label><output></output><button class="on">Sign in</button></form></section>'
+ $('form').onsubmit=async e=>{
+  e.preventDefault()
+  try{await api('login',Object.fromEntries(new FormData(e.target)));await load()}
+  catch(err){$('output').textContent=err.message}
+ }
+}
+function options(items,current){
+ return items.map(x=>{
+  const [value,title]=Array.isArray(x)?x:[x,x]
+  return '<option value="'+esc(value)+'" '+(value==current?'selected':'')+'>'+esc(title)+'</option>'
+ }).join('')
+}
+async function load(message=''){
+ state=await api('dashboard?building='+encodeURIComponent(building))
+ const {role,name,buildings,stats,rooms,assets,tickets,history}=state
+ const admin=role==='admin', manager=admin||role==='supervisor'
+ $('#who').innerHTML=esc(name)+' &nbsp; <button onclick="api(\'logout\',{}).then(login)">Sign out</button>'
+ const sections=manager?['Requests','Facilities','Assets','Activity']:['Requests']
+ main.innerHTML='<small>'+esc(role)+' workspace</small><div class="row"><h1>Campus overview</h1><select aria-label="Building" class="push" onchange="building=this.value;load()">'+options([['','All buildings'],...buildings],building)+'</select></div>'+
+ '<div class="grid">'+Object.entries(stats).map(([k,v])=>'<article><small>'+k+'</small><strong>'+v+'</strong></article>').join('')+'</div><nav>'+
+ sections.map(t=>'<button class="'+(tab===t?'on':'')+'" onclick="tab=this.textContent;load()">'+t+'</button>').join('')+'</nav><div id="notice">'+esc(message)+'</div><section><div class="row"><h2>'+tab+'</h2><input class="push" placeholder="Search records" aria-label="Search"></div><table></table></section>'
+ const room=id=>rooms.find(r=>r.id===id)?.code
+ let heads,rows,action='',create=''
+ if(tab==='Requests'){
+  heads=['Ref','Location','Issue','Priority','Status','Assigned to','Due','Latest note']
+  rows=tickets.map(t=>[t.id,room(t.room),t.category+' / '+t.description,t.priority,t.status,t.technician||'—',t.due||'—',t.note])
+  if(['staff','student'].includes(role))create='Report issue'
+  if(manager||role==='tech')action='Review'
+ }else if(tab==='Facilities'){
+  heads=['ID','Code','Name','Building','Type','Location','Capacity','Status']
+  rows=rooms.map(r=>[r.id,r.code,r.name,r.building,r.kind,r.location,r.capacity,r.status])
+  if(admin){create='Add facility';action='Edit'}
+ }else if(tab==='Assets'){
+  heads=['ID','Tag','Category','Description','Serial','Room','Purchase','Warranty','Condition']
+  rows=assets.map(a=>[a.id,a.tag,a.category,a.description,a.serial,room(a.room),a.purchased,a.warranty,a.condition])
+  if(admin){create='Add asset';action='Edit'}
+ }else{
+  heads=['Event','Time (UTC)','Actor','Record','Change']
+  rows=history.map(h=>[h.id,h.created,h.actor,h.entity+' #'+h.ref,h.detail])
+ }
+ if(create)$('section .row').insertAdjacentHTML('beforeend','<button class="on" onclick="edit()">'+create+'</button>')
+ $('table').innerHTML='<thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+(action?'<th></th>':'')+'</tr></thead><tbody>'+
+ rows.map(r=>'<tr>'+r.map((x,i)=>'<td>'+(heads[i]==='Status'?'<span>'+esc(x)+'</span>':esc(x))+'</td>').join('')+(action?'<td><button onclick="edit('+r[0]+')">'+action+'</button></td>':'')+'</tr>').join('')+'</tbody>'
+ if(!rows.length)$('table').insertAdjacentHTML('afterend','<p>No records in this view.</p>')
+ $('section input').oninput=e=>document.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(e.target.value.toLowerCase()))
+}
+function edit(id){
+ const {rooms,assets,tickets,role,technicians}=state
+ const places=rooms.filter(r=>r.status==='Active').map(r=>[r.id,r.code+' / '+r.name])
+ const priority=['Normal','High','Urgent']
+ let fields,path,record={},summary=''
+ if(tab==='Facilities'){
+  path='rooms';record=rooms.find(r=>r.id===id)||{}
+  fields={code:0,name:0,building:0,kind:0,location:0,capacity:'number',status:['Active','Inactive']}
+ }else if(tab==='Assets'){
+  path='assets';record=assets.find(r=>r.id===id)||{}
+  fields={tag:0,category:0,description:0,serial:0,room:places,purchased:'date',warranty:'date',condition:['Working','Faulty','Retired']}
+ }else if(!id){
+  path='tickets';fields={room:places,asset:[['','Room only'],...assets.map(a=>[a.id,a.tag+' / '+rooms.find(r=>r.id===a.room)?.code])],category:0,priority,description:0}
+ }else{
+  path='tickets/'+id
+  const t=tickets.find(t=>t.id===id)
+  const next=(role==='tech'?{'Assigned':['In progress'],'In progress':['Resolved']}:{Submitted:['Accepted','Rejected'],Accepted:['Assigned'],Resolved:['Closed']})[t.status]
+  summary='<p>#'+id+' · '+esc(t.owner)+' · '+esc(t.created)+' UTC</p><p>'+esc(t.description)+' · Asset '+esc(assets.find(a=>a.id===t.asset)?.tag||'—')+'</p>'
+  fields=next?{status:next,note:0}:null
+  if(t.status==='Submitted'&&fields){fields.priority=priority;record.priority=t.priority}
+  if(t.status==='Accepted'&&fields){fields.technician=technicians;fields.due='date'}
+ }
+ if(id&&tab!=='Requests')path+='?key='+id
+ modal.innerHTML='<h2>'+tab+'</h2>'+summary+'<form>'+(fields?Object.entries(fields).map(([k,v])=>'<label>'+k[0].toUpperCase()+k.slice(1)+(Array.isArray(v)?'<select name="'+k+'" '+(k==='asset'?'':'required')+'>'+options(v,record[k])+'</select>':'<input required name="'+k+'" type="'+(v||'text')+'" value="'+esc(record[k])+'">')+'</label>').join(''):'<p>No action available for this status.</p>')+'<output></output><button type="button" onclick="modal.close()">Cancel</button> '+(fields?'<button class="on">Save</button>':'')+'</form>'
+ modal.showModal()
+ $('dialog form').onsubmit=async e=>{
+  e.preventDefault()
+  const data=Object.fromEntries(new FormData(e.target))
+  if(data.asset==='')delete data.asset
+  try{const result=await api(path,data);modal.close();await load('Saved '+tab.toLowerCase()+' record #'+result.id)}
+  catch(err){$('dialog output').textContent=err.message}
+ }
+}
+load().catch(()=>login())
+</script></html>
