@@ -1,0 +1,57 @@
+diff --git a/services.py b/services.py
+index 006e59b..f3fd00c 100644
+--- a/services.py
++++ b/services.py
+@@ -61,18 +61,26 @@ def active_room(db,key):
+         raise HTTPException(422,'Select an active room')
+ 
+ 
+-def save_room(db,user,data,key):
+-    allow(user,'admin')
++def persist_registry(db,user,data,key):
++    # Only fixed schema names and validated model fields become SQL identifiers.
++    table = {Room:'rooms', Asset:'assets'}[type(data)]
+     values = data.model_dump(mode='json')
+     if key is None:
+-        key = db.execute("INSERT INTO rooms(code,name,building,kind,location,capacity,status) VALUES(?,?,?,?,?,?,?)",
+-                         tuple(values.values())).lastrowid
++        fields = ','.join(values)
++        slots = ','.join('?' for _ in values)
++        sql = f"INSERT INTO {table}({fields}) VALUES({slots})"
++        key = db.execute(sql,tuple(values.values())).lastrowid
+     else:
+-        result = db.execute("UPDATE rooms SET code=?,name=?,building=?,kind=?,location=?,capacity=?,status=? WHERE id=?",
+-                            (*values.values(),key))
+-        if not result.rowcount:
++        fields = ','.join(f'{name}=?' for name in values)
++        sql = f"UPDATE {table} SET {fields} WHERE id=?"
++        if not db.execute(sql,(*values.values(),key)).rowcount:
+             raise HTTPException(404,'Record missing')
+-    return audit(db,user,'rooms',key,str(values))
++    return audit(db,user,table,key,str(values))
++
++
++def save_room(db,user,data,key):
++    allow(user,'admin')
++    return persist_registry(db,user,data,key)
+ 
+ 
+ def save_asset(db,user,data,key):
+@@ -80,16 +88,7 @@ def save_asset(db,user,data,key):
+     active_room(db,data.room)
+     if data.warranty < data.purchased:
+         raise HTTPException(422,'Warranty ends before purchase')
+-    values = data.model_dump(mode='json')
+-    if key is None:
+-        key = db.execute("INSERT INTO assets(tag,category,description,serial,room,purchased,warranty,condition) VALUES(?,?,?,?,?,?,?,?)",
+-                         tuple(values.values())).lastrowid
+-    else:
+-        result = db.execute("UPDATE assets SET tag=?,category=?,description=?,serial=?,room=?,purchased=?,warranty=?,condition=? WHERE id=?",
+-                            (*values.values(),key))
+-        if not result.rowcount:
+-            raise HTTPException(404,'Record missing')
+-    return audit(db,user,'assets',key,str(values))
++    return persist_registry(db,user,data,key)
+ 
+ 
+ def report(db,user,data):
