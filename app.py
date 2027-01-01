@@ -39,7 +39,7 @@ def save(request,operation,*args):
         with transaction() as db:
             return operation(db,auth.identity(request,db),*args)
     except sqlite3.IntegrityError as error:
-        raise HTTPException(409,'Duplicate code or tag') from error
+        raise HTTPException(409,'Change not saved. Check for a duplicate record or a conflicting update.') from error
 
 
 @app.post('/rooms')

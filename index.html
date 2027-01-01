@@ -31,6 +31,8 @@ section{overflow-x:auto}
 .grid article:last-child:nth-child(odd){grid-column:1/-1}
 }
 @media(max-width:350px){.grid{grid-template-columns:1fr}}
+dialog{max-height:94vh}table[data-view="Task history"] td{min-width:80px}table[data-view="Task history"] td:nth-child(9){min-width:190px}
+[hidden]{display:none!important}
 </style>
 <header><b>IFM / 22</b> Campus facilities <div class="push" id="who"></div></header>
 <main></main><dialog></dialog>
@@ -67,7 +69,7 @@ async function load(message=''){
  const {role,name,buildings,stats,rooms,assets,tickets,history}=state
  const admin=role==='admin', manager=admin||role==='supervisor'
  $('#who').innerHTML=esc(name)+' &nbsp; <button onclick="api(\'logout\',{}).then(login)">Sign out</button>'
- const sections=manager?['Requests','Facilities','Assets','Activity']:['Requests']
+ const sections=manager?['Requests','Reviews','Work orders','Task history','Facilities','Assets','Activity']:role==='tech'?['Requests','Work orders','Task history']:['Requests']
  main.innerHTML='<small>'+esc(role)+' workspace</small><div class="row"><h1>Campus overview</h1><select aria-label="Building" class="push" onchange="building=this.value;load()">'+options([['','All buildings'],...buildings],building)+'</select></div>'+
  '<div class="grid">'+Object.entries(stats).map(([k,v])=>'<article><small>'+k+'</small><strong>'+v+'</strong></article>').join('')+'</div><nav>'+
  sections.map(t=>'<button class="'+(tab===t?'on':'')+'" onclick="tab=this.textContent;load()">'+t+'</button>').join('')+'</nav><div id="notice">'+esc(message)+'</div><section><div class="row"><h2>'+tab+'</h2><input class="push" placeholder="Search records" aria-label="Search"></div><table></table></section>'
@@ -78,6 +80,23 @@ async function load(message=''){
   rows=tickets.map(t=>[t.id,room(t.room),t.category+' / '+t.description,t.priority,t.status,t.technician||'—',t.due||'—',t.note])
   if(['staff','student'].includes(role))create='Report issue'
   if(manager||role==='tech')action='Review'
+ }else if(tab==='Task history'){
+  heads=['Request','Time (UTC)','Actor','Action','From','To','Technician','Target date','Note','Materials']
+  rows=state.events.map(e=>[e.ticket,e.created,e.actor,e.action,e.old_status||'—',e.new_status,e.technician||'—',e.due||'—',e.note,e.materials||'—'])
+ }else if(tab==='Reviews'){
+  heads=['Request','Room','Status','Priority','Reviewer','Reason','Reviewed (UTC)']
+  rows=tickets.filter(t=>t.status==='Submitted'||state.reviews.some(r=>r.ticket===t.id)).map(t=>{
+   const r=state.reviews.find(r=>r.ticket===t.id)
+   return [t.id,room(t.room),r?.decision||'Pending',r?.priority||t.priority,r?.reviewer||'—',r?.reason||t.description,r?.created||'—']
+  })
+  action='Open'
+ }else if(tab==='Work orders'){
+  heads=['Request','Order','Room','Technician','Due','Status','Instructions','Latest note']
+  rows=tickets.filter(t=>t.status==='Accepted'||state.orders.some(o=>o.ticket===t.id)).map(t=>{
+   const o=state.orders.find(o=>o.ticket===t.id)
+   return [t.id,o?'WO-'+o.id:'Pending',room(t.room),t.technician||'—',t.due||'—',t.status,o?.instructions||'—',t.note]
+  })
+  action='Open'
  }else if(tab==='Facilities'){
   heads=['ID','Code','Name','Building','Type','Location','Capacity','Status']
   rows=rooms.map(r=>[r.id,r.code,r.name,r.building,r.kind,r.location,r.capacity,r.status])
@@ -113,21 +132,69 @@ function edit(id){
  }else{
   path='tickets/'+id
   const t=tickets.find(t=>t.id===id)
-  const next=(role==='tech'?{'Assigned':['In progress'],'In progress':['Resolved']}:{Submitted:['Accepted','Rejected'],Accepted:['Assigned'],Resolved:['Closed']})[t.status]
+  let next=(role==='tech'?{'Assigned':['In progress','Blocked'],'In progress':['Resolved','Blocked'],Blocked:['In progress']}:{Submitted:['Accepted','Rejected'],Accepted:['Assigned'],Assigned:['Reassigned'],Blocked:['Reassigned'],Resolved:['Closed']})[t.status]
   summary='<p>#'+id+' · '+esc(t.owner)+' · '+esc(t.created)+' UTC</p><p>'+esc(t.description)+' · Asset '+esc(assets.find(a=>a.id===t.asset)?.tag||'—')+'</p>'
+  summary+='<p>'+esc(t.category)+' · '+esc(t.priority)+' · '+esc(t.status)+'</p>'
+  const available=(t.eligible||[]).filter(n=>n!==t.technician)
+  if(role!=='tech'&&next&&['Accepted','Assigned','Blocked'].includes(t.status)){
+   if(!available.length){
+    next=t.status==='Accepted'?['Deferred']:null
+    summary+='<p>No other eligible technician is available for this category.</p>'
+   }
+  }
+  const order=state.orders.find(o=>o.ticket===id)
+  if(order) summary+='<p><b>WO-'+order.id+'</b> · '+esc(order.instructions)+'</p>'
   fields=next?{status:next,note:0}:null
   if(t.status==='Submitted'&&fields){fields.priority=priority;record.priority=t.priority}
-  if(t.status==='Accepted'&&fields){fields.technician=technicians;fields.due='date'}
+  if(fields&&['Assigned','Reassigned'].includes(next[0])){
+   fields.technician=available;fields.due='date'
+  }
+  if(fields&&role==='tech')fields.materials=0
  }
- if(id&&tab!=='Requests')path+='?key='+id
+ if(id&&['Facilities','Assets'].includes(tab))path+='?key='+id
  modal.innerHTML='<h2>'+tab+'</h2>'+summary+'<form>'+(fields?Object.entries(fields).map(([k,v])=>'<label>'+k[0].toUpperCase()+k.slice(1)+(Array.isArray(v)?'<select name="'+k+'" '+(k==='asset'?'':'required')+'>'+options(v,record[k])+'</select>':'<input required name="'+k+'" type="'+(v||'text')+'" value="'+esc(record[k])+'">')+'</label>').join(''):'<p>No action available for this status.</p>')+'<output></output><button type="button" onclick="modal.close()">Cancel</button> '+(fields?'<button class="on">Save</button>':'')+'</form>'
+ if(fields?.priority && fields.status){
+  const decision=$('[name=status]')
+  decision.onchange=()=>{$('[name=priority]').disabled=decision.value==='Rejected'}
+ }
+ if(fields?.due) {
+  const now=new Date()
+  $('[name=due]').min=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10)
+ }
+ if(fields?.materials===0){
+  $('[name=materials]').required=false
+  $('[name=materials]').placeholder='Optional parts or supplies'
+ }
+ if(fields?.note===0){
+  const label=$('[name=note]').parentElement
+  const choice=$('[name=status]')
+  const change=()=>{
+   label.firstChild.textContent=({Blocked:'Reason for blockage',Resolved:'Completion details',Deferred:'Reason for keeping in queue',Assigned:'Work instructions',Reassigned:'New instructions',Accepted:'Decision reason',Rejected:'Decision reason',Closed:'Verification note'})[choice.value]||'Progress note'
+   for(const key of ['technician','due']){
+    const input=modal.querySelector('[name='+key+']')
+    if(input){input.disabled=choice.value==='Deferred';input.parentElement.hidden=input.disabled}
+   }
+  }
+  for(const opt of choice.options){
+   if(opt.value==='Resolved')opt.textContent='Completed (Resolved)'
+   if(opt.value==='Deferred')opt.textContent='Keep in queue'
+  }
+  choice.addEventListener('change',change)
+  change()
+ }
  modal.showModal()
  $('dialog form').onsubmit=async e=>{
   e.preventDefault()
   const data=Object.fromEntries(new FormData(e.target))
+  if(data.status==='Reassigned')data.expected_technician=tickets.find(t=>t.id===id).technician
+  if(data.materials==='')delete data.materials
   if(data.asset==='')delete data.asset
   try{const result=await api(path,data);modal.close();await load('Saved '+tab.toLowerCase()+' record #'+result.id)}
-  catch(err){$('dialog output').textContent=err.message}
+  catch(err){
+   if(err.message.includes('Refresh')||err.message.includes('transition')||err.message.includes('assignment')||err.message.includes('available')){
+    modal.close();await load(err.message+' — list refreshed')
+   }else if($('dialog output'))$('dialog output').textContent=err.message
+  }
  }
 }
 load().catch(()=>login())

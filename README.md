@@ -1,6 +1,20 @@
-# IFM 22 | Infrastructure and Facilities Management
+# IFM 22 | Multi-agent development workflow
 
-Local academic prototype for VJTI COCE5031S. The first four High entries after authentication in Chapter 4 of the IFM SRS are Dashboard, Facility Registry, Asset Register and Maintenance Reporting. The maintenance service also supports review, assignment, resolution and closure.
+This local VJTI COCE5031S project extends maintenance reporting with UC-05 Assign Maintenance Work and UC-06 Update Maintenance Status (Assignment 2, sections 3.5 and 3.6). Previously each update replaced the latest ticket note. A reviewer can now check the original decision and technicians can still see the assignment instructions after posting progress.
+
+## Five-agent workflow
+
+The coordinator handed the same workspace to five specialized AI agents in sequence. Read [the plan](workflow/01-plan.md), [implementation](workflow/02-development.md), [tests](workflow/03-tests.md), [security review](workflow/04-security.md) and [final review](workflow/05-review.md). The coordinator integrated the UI, tested the browser flow and tightened access checks. See [test output](workflow/tests.txt) and [browser result](workflow/browser.txt).
+
+After installation run `python orchestrate.py` to check the saved handoffs and rerun tests offline. This mode does not generate AI output. For a new run, the optional CLI adapter requires a signed-in Codex CLI, shell access and model access. Run it from an activated environment with synthetic data only. It copies source to a temporary folder, starts one fresh CLI process per role and stops on a failed handoff or test. It never automatically merges or pushes. The original run used ChatGPT agent delegation, not the CLI adapter.
+
+```powershell
+python orchestrate.py --live "Review the maintenance and work order services, preserve existing behavior and add a regression check for technician isolation."
+```
+
+## Existing installations
+
+Stop the server and back up campus.db privately before running database.py. Schema setup is repeatable and retains existing accounts. Earlier tickets with a technician and due date receive orders when applicable. An assignment note can only be recovered while still Assigned. Later legacy orders show blank instructions. Historical review reasons are not fabricated. Use a fresh request to demonstrate both services. Ticket notes can be seen by the reporter, so keep instructions shareable.
 
 ## Run on Windows with Python 3.12
 
@@ -24,19 +38,21 @@ Select a building to filter rooms, assets and visible requests. Open requests ex
 
 ## Demonstration
 
-1. As **admin**, add room CS-302 (Software Engineering Laboratory, capacity 40) and register AC-102 there as Faulty. If the records already exist, use the existing entries.
-2. As **student**, report a cooling problem for AC-102 with Urgent priority. Record the request number.
-3. As **supervisor**, accept the request with a note. Review it again, assign it to **tech** and select a future due date.
-4. Check that **tech2** cannot see the assignment. As **tech**, mark it In progress, then Resolved with a service note. The open count drops at resolution.
-5. As **supervisor**, verify the repair and close the request. As **student**, check the final status and note.
-6. As **admin**, separately update the asset condition to Working. Review the Activity tab for the latest 30 changes across buildings.
+1. Sign in as **student**. Report an Urgent issue for CS-201 / PR-01. Use category AV and description "Projector shows no signal". Save the request number.
+2. Sign in as **supervisor**. In Reviews open the submission and accept with a reason. This is the UC-04 prerequisite.
+3. **UC-05**. Open Work orders. Pick the accepted request, select tech, enter instructions and a future target date. Save. The order gets a WO number. A different available technician may be selected for Assigned or Blocked jobs when the category permits it.
+4. **UC-06**. Check that tech2 cannot see the job. As tech open Work orders, select In progress, then Blocked with a reason. Resume with In progress and finish with Completed (Resolved), a completion note and optional materials. Inspect Task history.
+5. As supervisor verify and close the order. As student check the closed status. The original activity feed remains campus-wide for managers.
+6. For a reassignment example use IT, supported by both accounts. For deferral use an unsupported category such as Landscaping. Choose Keep in queue and record why assignment is pending.
+
+The local demonstration maps supervisor and admin to Facilities Manager and tech accounts to Maintenance Staff. The tech account supports IT, AV, Electrical, HVAC and Projector. The tech2 account supports IT, Networking, Plumbing and Civil. Each account must be active with fewer than three open orders. These are demo choices in services.py, not institutional staffing policies. Users can see the latest note on their own requests. Do not include private information.
 
 ## Implementation and testing
 
 - `app.py` defines FastAPI routes. `auth.py` handles login and role checks.
 - `database.py` creates SQLite tables. `services.py` implements validation, workflow rules and dashboard counts.
 - `index.html` provides the browser interface. `reset_demo.py` is a local demo credential reset utility.
-- `test_ifm.py` contains nine tests. All nine passed in the recorded run before commit `9eca301`. That run did not specifically verify a past-due open request.
+- `test_ifm.py` contains nine tests. All nine passed in the recorded run before commit `9eca301`. The additional tests in `test_agents.py` include past-due open requests, permissions, migration and rollback.
 
 Development included AI assistance. The conventional baseline uses explicit SQL and procedural control flow. The refactoring extracts shared persistence logic while retaining service-specific checks. Run `git diff baseline refactored -- services.py` in a clone with both tags or see `evidence/refactor.diff` and the before and after test logs. The tags cover the API before the browser interface was added.
 

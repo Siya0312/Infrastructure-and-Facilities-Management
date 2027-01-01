@@ -43,10 +43,36 @@ def setup():
           asset INTEGER REFERENCES assets, category TEXT, priority TEXT, description TEXT,
           status TEXT DEFAULT 'Submitted', technician TEXT REFERENCES users, due TEXT,
           note TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS reviews(
+          ticket INTEGER PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE,
+          reviewer TEXT NOT NULL REFERENCES users(name),
+          decision TEXT NOT NULL CHECK(decision IN ('Accepted','Rejected')),
+          priority TEXT NOT NULL, reason TEXT NOT NULL,
+          created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS work_orders(
+          id INTEGER PRIMARY KEY,
+          ticket INTEGER NOT NULL UNIQUE REFERENCES tickets(id) ON DELETE CASCADE,
+          technician TEXT NOT NULL REFERENCES users(name), due TEXT NOT NULL,
+          instructions TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('Assigned','In progress','Blocked','Resolved','Closed')));
+        CREATE TABLE IF NOT EXISTS task_events(
+          id INTEGER PRIMARY KEY, ticket INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+          actor TEXT NOT NULL REFERENCES users(name), created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          action TEXT NOT NULL, old_status TEXT, new_status TEXT NOT NULL, note TEXT NOT NULL,
+          materials TEXT, technician TEXT REFERENCES users(name), due TEXT);
         CREATE TABLE IF NOT EXISTS history(
           id INTEGER PRIMARY KEY, actor TEXT, entity TEXT, ref INTEGER, detail TEXT,
           created TEXT DEFAULT CURRENT_TIMESTAMP);
         """)
+        # Older versions kept only the latest note. Recover instructions only
+        # when that note still represents the original assignment.
+        db.execute("""INSERT INTO work_orders(ticket,technician,due,instructions,status)
+                      SELECT id,technician,due,
+                             CASE WHEN status='Assigned' THEN COALESCE(note,'') ELSE '' END,
+                             status
+                      FROM tickets WHERE technician IS NOT NULL AND due IS NOT NULL
+                      AND status IN ('Assigned','In progress','Blocked','Resolved','Closed')
+                      ON CONFLICT(ticket) DO NOTHING""")
         if db.execute("SELECT count(*) FROM users").fetchone()[0]:
             return
         accounts = []
