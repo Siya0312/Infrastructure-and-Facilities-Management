@@ -4,7 +4,7 @@ Local academic prototype for VJTI COCE5031S. The first four High entries after a
 
 ## Run on Windows with Python 3.12
 
-Extract the ZIP. Open PowerShell in IFM22 and run these commands. Use python in place of py if needed.
+Download and extract the repository ZIP or clone the repository. Open PowerShell in the folder containing `app.py` and run the following commands.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -18,37 +18,28 @@ On macOS/Linux create the environment with python3.12 -m venv .venv and use .ven
 
 Open http://127.0.0.1:8000 in your browser. Local demo credentials are generated once in accounts.txt, next to campus.db. Keep both private. Stop with Ctrl+C. Re-running database.py preserves existing accounts. The tests use a temporary database.
 
+## Dashboard
+
+Select a building to filter rooms, assets and visible requests. Open requests exclude resolved, rejected and closed tickets. Urgent open counts only urgent tickets in that group. Overdue requests counts open tickets with a due date before today. Tickets due today, due later or missing a due date are excluded.
+
 ## Demonstration
 
-1. Sign in as admin. Check Facilities and Assets. Add or edit a room and a device. Use All buildings before transferring an asset. The Activity tab lists the last 30 changes across buildings.
-2. Sign out. As student, report a projector issue in CS-201, select PR-01 and Urgent. Save the reference. The staff account has its own queue.
-3. As supervisor, review and accept with a note. Review again to assign tech with a future due date and instructions.
-4. As tech2 check that the job is absent. As tech, start the job and resolve it with a completion note.
-5. As supervisor, close the request. As student, verify the final status. The open count excludes resolved, rejected and closed cases.
+1. As **admin**, add room CS-302 (Software Engineering Laboratory, capacity 40) and register AC-102 there as Faulty. If the records already exist, use the existing entries.
+2. As **student**, report a cooling problem for AC-102 with Urgent priority. Record the request number.
+3. As **supervisor**, accept the request with a note. Review it again, assign it to **tech** and select a future due date.
+4. Check that **tech2** cannot see the assignment. As **tech**, mark it In progress, then Resolved with a service note. The open count drops at resolution.
+5. As **supervisor**, verify the repair and close the request. As **student**, check the final status and note.
+6. As **admin**, separately update the asset condition to Working. Review the Activity tab for the latest 30 changes across buildings.
 
-## Implementation evidence
+## Implementation and testing
 
-- app.py provides FastAPI routes. auth.py validates login and roles. services.py implements domain rules. database.py creates SQLite tables. index.html provides the browser interface.
-- Compare git diff baseline refactored -- services.py or open evidence/refactor.diff. Both test logs are included. Tags cover the API before adding the UI.
-- This is AI-assisted code. The initial explicit SQL implementation illustrates conventional procedural coding. It is not evidence of independent human authorship.
+- `app.py` defines FastAPI routes. `auth.py` handles login and role checks.
+- `database.py` creates SQLite tables. `services.py` implements validation, workflow rules and dashboard counts.
+- `index.html` provides the browser interface. `reset_demo.py` is a local demo credential reset utility.
+- `test_ifm.py` contains nine tests. All nine passed in the recorded run before commit `9eca301`. That run did not specifically verify a past-due open request.
 
-## Independent conventional coding task
-
-If your instructor requires a personally coded component, implement an additional dashboard statistic yourself in services.py, inside dashboard(), after the stats dictionary and before return. Count open jobs with a nonempty due date earlier than today's date. Exclude jobs due today, future jobs, and jobs without a due date. Use the existing filtered opened collection. The UI already renders every stats entry. Add tests for these cases in test_ifm.py. Run the tests, commit your change separately and record your own commit ID and results in the report.
-
-## Publish from the extracted Git folder
-
-The ZIP includes a hidden .git folder. If extraction loses history, use the adjacent IFM22.bundle with git clone IFM22.bundle IFM22-restored and enter that folder. Create an empty GitHub repository named IFM22 with no README or initial commit. Use private visibility and grant your evaluator access if appropriate. Replace YOUR_USERNAME below. Sign in through Git Credential Manager when prompted.
-
-```powershell
-git status
-git remote add origin https://github.com/YOUR_USERNAME/IFM22.git
-git push -u origin main
-git push origin --tags
-```
-
-Copy the actual repository URL into the Word report. Confirm that the evaluator can access it. Keep the report outside the public repository if it contains personal details.
+Development included AI assistance. The conventional baseline uses explicit SQL and procedural control flow. The refactoring extracts shared persistence logic while retaining service-specific checks. Run `git diff baseline refactored -- services.py` in a clone with both tags or see `evidence/refactor.diff` and the before and after test logs. The tags cover the API before the browser interface was added.
 
 ## Scope
 
-Local demonstration only. A single application hosts the services. One technician assignment is stored on each request. No campus SSO, password recovery, rate limiting, production HTTPS, attachments, booking, external notifications or preventive scheduling. Use synthetic data only.
+Use synthetic data for local demonstrations. Keep credentials and database files private. Each request supports one assigned technician. Campus SSO, external notifications and production deployment are outside the prototype's scope.
