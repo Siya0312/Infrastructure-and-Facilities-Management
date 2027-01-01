@@ -9,13 +9,28 @@ h1,h2,p{margin:0 0 12px}h1{font-size:33px;letter-spacing:-1px}small,label{font-w
 small{letter-spacing:1.3px;text-transform:uppercase}button,input,select{font:inherit;border:1px solid #cbdad7;background:white;border-radius:7px;padding:10px 14px;color:inherit}
 button{cursor:pointer;color:#174441;font-weight:bold}button:hover,.on{background:#08695d;color:white;border-color:#08695d}
 section,article,dialog{background:white;border:1px solid #dae4df;border-radius:13px;padding:23px;margin:20px 0;overflow:auto;color:inherit}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}article strong{display:block;font-size:32px}article:last-child{border-left:5px solid #de9859}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:15px}article strong{display:block;font-size:32px}article:last-child{border-left:5px solid #de9859}
 nav{margin:8px 0 24px}table{width:100%;border-collapse:collapse;margin-top:15px;text-align:left}td,th{padding:13px 9px;border-bottom:1px solid #e3ece8;max-width:340px;overflow-wrap:anywhere}
 th{font-size:13px;background:#f4f8f6;color:#48625d}span{display:inline-block;background:#e4f4eb;color:#12604a;padding:5px 10px;border-radius:6px}
 label{display:block;margin:12px 0}label input,label select{display:block;width:100%;margin-top:5px;font-weight:normal}
 dialog,.signin{width:min(440px,95%);margin:auto}dialog::backdrop{background:#102b3288}.signin{margin:10vh auto;padding:35px}
 output{display:block;color:#9c391d}#notice{color:#096150}
 @media(max-width:700px){.grid{grid-template-columns:1fr 1fr}article{margin:4px 0;padding:12px}header{flex-wrap:wrap}section{padding:14px}main{width:94%}}
+
+/* Keep identifiers and actions readable. Let long descriptions use multiple lines. */
+th,td button,td span{white-space:nowrap;overflow-wrap:normal}
+td{overflow-wrap:break-word;word-break:normal}
+table[data-view="Requests"] td:not(:nth-child(3)):not(:nth-child(8)){white-space:nowrap}
+table[data-view="Requests"] :is(td,th):is(:nth-child(3),:nth-child(8)){min-width:200px;width:29%;white-space:normal;overflow-wrap:anywhere}
+table[data-view="Activity"] td:last-child{overflow-wrap:anywhere}
+section{overflow-x:auto}
+@media(max-width:700px){.row input,.row select{max-width:100%}header{gap:8px}}
+@media(max-width:1050px){
+.grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:18px 0;gap:10px}
+.grid article{margin:0;padding:14px;overflow-wrap:anywhere}
+.grid article:last-child:nth-child(odd){grid-column:1/-1}
+}
+@media(max-width:350px){.grid{grid-template-columns:1fr}}
 </style>
 <header><b>IFM / 22</b> Campus facilities <div class="push" id="who"></div></header>
 <main></main><dialog></dialog>
@@ -76,6 +91,7 @@ async function load(message=''){
   rows=history.map(h=>[h.id,h.created,h.actor,h.entity+' #'+h.ref,h.detail])
  }
  if(create)$('section .row').insertAdjacentHTML('beforeend','<button class="on" onclick="edit()">'+create+'</button>')
+ $('table').dataset.view=tab
  $('table').innerHTML='<thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+(action?'<th></th>':'')+'</tr></thead><tbody>'+
  rows.map(r=>'<tr>'+r.map((x,i)=>'<td>'+(heads[i]==='Status'?'<span>'+esc(x)+'</span>':esc(x))+'</td>').join('')+(action?'<td><button onclick="edit('+r[0]+')">'+action+'</button></td>':'')+'</tr>').join('')+'</tbody>'
  if(!rows.length)$('table').insertAdjacentHTML('afterend','<p>No records in this view.</p>')
